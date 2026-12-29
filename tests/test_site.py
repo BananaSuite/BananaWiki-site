@@ -11,6 +11,7 @@ import ast
 import hashlib
 import importlib.util
 import inspect
+import itertools
 import json
 import os
 import re
@@ -620,14 +621,34 @@ def test_the_banana_logos_stay_crisp():
         assert '<a class="footer-logo" href="' in footer and 'img/banana_yellow.png?v=' in footer, rel
 
 
+def _banana_pixels(icon) -> list[dict]:
+    """The icon's opaque pixels as an app draws them: at 32 pixels, then at 24. The icon is a 16x16 grid at twice
+    its size. At 24 pixels a grid square is 1.5 pixels wide, so the browser draws it 1 or 2 wide; which comes
+    first depends on where the icon starts, on each axis."""
+    pixels = icon.load()
+    grid = {(x, y): pixels[2 * x, 2 * y][:3] for x in range(16) for y in range(16) if pixels[2 * x, 2 * y][3] == 255}
+    edges = [[2 * n for n in range(17)], [(3 * n + 1) // 2 for n in range(17)], [3 * n // 2 for n in range(17)]]
+    return [{(px, py): color for (x, y), color in grid.items()
+             for px in range(across[x], across[x + 1]) for py in range(down[y], down[y + 1])}
+            for across, down in ((edges[0], edges[0]), *itertools.product(edges[1:], repeat=2))]
+
+
+def _shows(shot, size: tuple[int, int], art: dict) -> bool:
+    """Whether *art* appears, pixel for pixel, anywhere in the picture *shot* of this *size*."""
+    first = min(art, key=lambda xy: (xy[1], xy[0]))  # the outline's top left pixel
+    width, height = max(x for x, _ in art) + 1, max(y for _, y in art) + 1
+    return any(all(shot[left + x, top + y] == color for (x, y), color in art.items())
+               for top in range(size[1] - height + 1) for left in range(size[0] - width + 1)
+               if shot[left + first[0], top + first[1]] == art[first])
+
+
 def test_the_screenshots_show_the_apps_with_their_banana():
-    """Each app's top bar shows the banana icon at 32 pixels, so every screenshot has the icon's opaque pixels,
-    exactly, near its top left corner. A screenshot of an older build fails."""
+    """Each app's top bar shows the banana icon, so every screenshot has the icon's opaque pixels, exactly, near
+    its top left corner. The apps draw it at 24 pixels; captures from before that, at 32, pass until the daily
+    job replaces them, because it recaptures each app on its own."""
     image = pytest.importorskip("PIL.Image", reason="Pillow (one of BananaWiki's dependencies) reads the images")
     icon = image.open(ROOT / "img" / "banana_yellow.png").convert("RGBA")
-    pixels = icon.load()
-    art = {(x, y): pixels[x, y][:3] for y in range(icon.height) for x in range(icon.width) if pixels[x, y][3] == 255}
-    anchor = min(art, key=lambda xy: (xy[1], xy[0]))  # the outline's top left pixel
+    arts = _banana_pixels(icon)
     stale = []
     for path in sorted((ROOT / "img").glob("*.png")):
         # BananaGit draws its banana from its own SVG logo at Gitea's size, so its pixels differ, and
@@ -636,11 +657,7 @@ def test_the_screenshots_show_the_apps_with_their_banana():
             continue
         bar = image.open(path).convert("RGB").crop((0, 0, 320, 64))
         shot = bar.load()
-        found = any(all(shot[x - anchor[0] + ax, y - anchor[1] + ay] == color for (ax, ay), color in art.items())
-                    for y in range(anchor[1], bar.height - icon.height + anchor[1] + 1)
-                    for x in range(anchor[0], bar.width - icon.width + anchor[0] + 1)
-                    if shot[x, y] == art[anchor])
-        if not found:
+        if not any(_shows(shot, bar.size, art) for art in arts):
             stale.append(path.name)
     assert stale == [], "capture these again from the current apps"
 
