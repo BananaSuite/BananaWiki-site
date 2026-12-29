@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>BananaVibe: tiene al lavoro gli agenti di programmazione finché il compito è finito</title>
-<meta name="description" content="BananaVibe supervisiona Claude Code, Codex e OpenCode su un obiettivo lungo: sessioni nuove, i tuoi controlli, un revisore indipendente, e l’attesa quando ci sono limiti d’uso o interruzioni.">
+<title>BananaVibe: lavori di programmazione in background, controllati e revisionati</title>
+<meta name="description" content="BananaVibe affida lavori di programmazione a Claude Code, Codex o OpenCode, ciascuno in un proprio ramo Git, esegue i controlli del progetto e fa revisionare il risultato a un altro agente.">
 <link rel="stylesheet" href="../style.css?v=39dba552f508">
 <link rel="stylesheet" href="../mascot/mascot.css?v=86c22ca438af">
 <script src="../mascot/mascot.js?v=8a9a697ff1a7" defer></script>
@@ -41,11 +41,11 @@
 <section class="hero">
     <div class="container">
         <p class="eyebrow"><img src="../img/banana_yellow.png?v=ba9c9053f412" alt="" width="32" height="32">Un progetto affiancato a BananaWiki</p>
-        <h1>Tieni al lavoro gli agenti di programmazione finché il compito è finito davvero</h1>
-        <p class="hero-lead">Claude Code, Codex e OpenCode finiscono un compito e restituiscono il controllo. BananaVibe è un piccolo supervisore a riga di comando che li riavvia sul tuo obiettivo per ore, giorni o settimane, esegue i tuoi controlli e fa verificare il lavoro a un revisore indipendente prima di considerarlo finito.</p>
+        <h1>Affida un lavoro di programmazione e ricevi un ramo da unire</h1>
+        <p class="hero-lead">Descrivi che cosa va fatto, e Claude Code, Codex o OpenCode ci lavora in un proprio ramo Git. Quando l’agente dice di aver finito, BananaVibe esegue i controlli del progetto e fa revisionare le modifiche a un altro agente. Tutto ciò che trovano torna al primo.</p>
         <div class="hero-actions">
             <a class="button" href="#install">Installa BananaVibe</a>
-            <a class="button button-secondary" href="#run">Guarda un’esecuzione reale</a>
+            <a class="button button-secondary" href="#how">Come funziona un lavoro</a>
         </div>
         <p class="hero-note">BananaVibe è software libero con licenza GNU AGPL versione 3. Non ha un modello suo: usa gli agenti a cui hai già fatto l’accesso.</p>
     </div>
@@ -54,14 +54,14 @@
 <div class="band">
     <div class="container">
         <figure class="hero-figure">
-            <a class="hero-figure-link" href="../img/bananavibe.png?v=55d15c7d48f4" aria-label="Apri a dimensione intera la schermata del pannello di BananaVibe"><img src="../img/bananavibe.png?v=55d15c7d48f4" alt="Il pannello di BananaVibe in un terminale: lo stato dell’esecuzione, un piano completato per sei settimi, i controlli superati, le sessioni di un agente al lavoro e di un revisore, e la trascrizione in tempo reale della terza sessione di lavoro" width="1280" height="800" fetchpriority="high"></a>
-            <figcaption>Il pannello in tempo reale durante un’esecuzione di esempio. Qui l’agente al lavoro e il revisore sono sostituti programmati, senza alcun modello. L’interfaccia è in inglese.</figcaption>
+            <a class="hero-figure-link" href="../img/bananavibe.png?v=55d15c7d48f4" aria-label="Apri a dimensione intera la schermata di BananaVibe"><img src="../img/bananavibe.png?v=55d15c7d48f4" alt="L’applicazione web di BananaVibe: una barra laterale con i lavori che aspettano una risposta, pronti, in corso o finiti, e un lavoro finito con la sua cronologia, una revisione che ha chiesto modifiche e un pulsante per unirlo" width="1280" height="800" fetchpriority="high"></a>
+            <figcaption>L’applicazione web con un lavoro finito. In questo esempio entrambi gli agenti sono interpretati da uno script, senza alcun modello. L’interfaccia è in inglese.</figcaption>
         </figure>
         <dl class="facts">
             <div><dt>Licenza</dt><dd>GNU AGPL versione 3</dd></div>
             <div><dt>Agenti</dt><dd>Claude Code, Codex, OpenCode o qualsiasi agente a riga di comando</dd></div>
-            <div><dt>Richiede</dt><dd>Linux o macOS, Python 3.11 o successivo e Git</dd></div>
-            <div><dt>Interfaccia</dt><dd>Riga di comando, in inglese</dd></div>
+            <div><dt>Richiede</dt><dd>Linux o macOS, Python 3.11 e Git 2.38 o successivi</dd></div>
+            <div><dt>Interfaccia</dt><dd>Riga di comando e applicazione web, in inglese</dd></div>
         </dl>
     </div>
 </div>
@@ -70,90 +70,80 @@
     <div class="container">
         <header class="section-header">
             <h2 id="features-title">Funzioni</h2>
-            <p>Funziona con qualsiasi progetto e qualsiasi obiettivo, per esempio nuove funzioni, preparazione alla produzione, refactoring, copertura dei test, migrazioni o documentazione. Uno spazio di lavoro può contenere più repository.</p>
+            <p>Funziona con qualsiasi progetto in Git, da una piccola correzione a un obiettivo che richiede molte sessioni. Non unisce né pubblica nulla, a meno che tu non lo chieda.</p>
         </header>
         <div class="feature-groups">
             <section class="feature-group">
-                <h3>Esecuzioni lunghe</h3>
+                <h3>Lavori</h3>
                 <ul>
-                    <li>Ogni sessione parte con un contesto nuovo</li>
-                    <li>La memoria sta nei file: la missione, un piano generale, le note, un diario dei passaggi di consegne e la cronologia Git</li>
-                    <li>Il lavoro di ogni sessione finisce in un commit su un ramo separato di ciascun repository</li>
-                    <li>Un’esecuzione si ferma solo se la fermi tu o se raggiunge un limite che hai impostato</li>
+                    <li>Ogni lavoro ha un ramo e una copia propri, così puoi continuare a lavorare nella tua</li>
+                    <li>Più lavori insieme, tre se non cambi il limite</li>
+                    <li>Tre modalità: solo controlli, controlli e revisione, oppure una missione di molte sessioni con un piano</li>
+                    <li>Un lavoro può comprendere più repository</li>
                 </ul>
             </section>
             <section class="feature-group">
                 <h3>Verifica</h3>
                 <ul>
-                    <li>Se un agente dichiara di aver finito con voci del piano aperte o controlli falliti, la dichiarazione viene respinta</li>
-                    <li>Un revisore indipendente, meglio se un altro modello, verifica il lavoro rispetto alla missione</li>
-                    <li>I problemi trovati tornano agli agenti al lavoro</li>
-                    <li>L’esecuzione finisce dopo abbastanza approvazioni di fila, due per impostazione predefinita</li>
+                    <li>I tuoi controlli, rilevati dal progetto o elencati in <code>banana.toml</code></li>
+                    <li>I controlli che fallivano già prima del lavoro restano distinti da quelli che ha rotto</li>
+                    <li>La revisione di un altro agente, che confronta le modifiche con ogni requisito</li>
+                    <li>I problemi trovati tornano all’agente, e la revisione successiva li ricontrolla</li>
                 </ul>
             </section>
             <section class="feature-group">
                 <h3>Limiti ed errori</h3>
                 <ul>
-                    <li>Con un limite d’uso aspetta l’ora di ripristino, letta dai messaggi dell’agente</li>
-                    <li>Dopo interruzioni e crash riprova a intervalli crescenti, e il lavoro fatto prima dell’errore viene salvato in un commit</li>
-                    <li>Con più agenti, passa a uno disponibile</li>
-                    <li>Un processo guardiano riavvia il supervisore dopo un crash, un kill o un riavvio</li>
+                    <li>Con un limite d’uso, il lavoro aspetta fino all’ora indicata dall’agente e continua la stessa conversazione</li>
+                    <li>Dopo interruzioni e crash riprova, con attese sempre più lunghe</li>
+                    <li>Con più agenti, subentra il successivo</li>
+                    <li>Limiti a sessioni, ore e costo <span class="optional">(facoltativo)</span></li>
                 </ul>
             </section>
             <section class="feature-group">
                 <h3>Seguire e guidare</h3>
                 <ul>
-                    <li>Un pannello a schermo intero in tempo reale, con tasti per mettere in pausa, riprendere, scrivere e chiedere</li>
-                    <li>Una chat che risponde a domande sull’esecuzione e accetta istruzioni</li>
-                    <li>Messaggi che arrivano all’agente tra un compito e l’altro, oppure subito</li>
-                    <li>Notifiche facoltative a un comando o a un webhook</li>
+                    <li>Un’applicazione web e una riga di comando che mostrano il lavoro in tempo reale</li>
+                    <li>Messaggi che l’agente legge tra un compito e l’altro, oppure subito</li>
+                    <li>Domande dell’agente, con una risposta predefinita se nessuno risponde</li>
+                    <li>La conversazione si può continuare nell’interfaccia dell’agente</li>
                 </ul>
             </section>
             <section class="feature-group">
-                <h3>Pausa e spostamento</h3>
+                <h3>Il risultato</h3>
                 <ul>
-                    <li>Metti in pausa o ferma subito e continua più tardi, dalla sessione interrotta</li>
-                    <li>Cambia la missione o le impostazioni mentre lavora</li>
-                    <li>Esporta un’esecuzione e importala su un’altra macchina, con un checksum verificato all’importazione</li>
-                    <li>Apri qualsiasi sessione passata nell’interfaccia dell’agente</li>
+                    <li>Uniscilo come un solo commit, apri una pull request, chiedi altro o scartalo</li>
+                    <li>L’unione si ferma se sovrascriverebbe tue modifiche non ancora in un commit</li>
+                    <li>L’agente risolve i conflitti con il ramo di partenza, e il risultato viene verificato di nuovo</li>
+                    <li>Le issue di GitHub possono diventare pull request, dalla riga di comando o con una GitHub Action</li>
                 </ul>
             </section>
             <section class="feature-group">
-                <h3>Gestione</h3>
+                <h3>Collegarlo</h3>
                 <ul>
+                    <li>Un’API HTTP con aggiornamenti in tempo reale, e un client Python</li>
+                    <li>Un server MCP, perché altri agenti possano avviare lavori</li>
+                    <li>Notifiche a Slack, Discord, ntfy, al desktop, a un comando o a un webhook <span class="optional">(facoltativo)</span></li>
                     <li>Solo la libreria standard di Python, senza altro da installare</li>
-                    <li><code>bananavibe doctor --live</code> controlla che ogni agente risponda prima di un’esecuzione lunga</li>
-                    <li>Parte all’avvio del sistema e ogni volta che l’esecuzione è ferma, con systemd o cron</li>
-                    <li>I log vecchi vengono compressi ed eliminati, e con il disco pieno aspetta senza fallire</li>
                 </ul>
             </section>
         </div>
     </div>
 </section>
 
-<section class="section" id="run" aria-labelledby="run-title">
+<section class="section" id="how" aria-labelledby="how-title">
     <div class="container">
         <header class="section-header">
-            <h2 id="run-title">Un’esecuzione reale</h2>
-            <p>Da un’esecuzione di prova con Claude Code al lavoro e Codex come revisore. Il primo limite era simulato, quello successivo era reale.</p>
+            <h2 id="how-title">Come funziona un lavoro</h2>
+            <p>Un lavoro passa da queste fasi finché è pronto. Se ha una domanda o un problema che richiede te, aspetta e te lo dice.</p>
         </header>
-<pre class="code" tabindex="0"><code>17:05:55 ▶ work session 1 with claude
-17:05:55 ! claude: usage/rate limit: You've hit your limit · resets soon
-17:05:55 all agents (claude) are cooling down: waiting until Wed 17:07 (1m 44s)
-17:07:40 ▶ work session 1 with claude
-17:10:14 ■ claude finished after 2m 34s
-17:13:36 check tests: PASS · check acceptance: PASS
-17:13:36 claude claims the mission is complete: verifying
-17:18:50 ! codex requested changes
-17:20:52 claude claims the mission is complete: verifying
-17:25:06 ! codex requested changes
-   …
-17:32:46 ! codex: usage/rate limit: … try again at Nov 4th, 2026 8:39 PM
-17:32:46 ▶ review-final session 6 with claude
-17:34:18 claude approved the work (1/2)
-   …
-17:44:48 ✅ mission complete: approved 2 time(s).</code></pre>
-        <p class="section-text">Tutti i controlli erano superati dopo la seconda sessione. Il revisore ha comunque rimandato indietro il lavoro tre volte, con bug reali, prima di approvarlo, e quando il revisore ha raggiunto il proprio limite un altro agente ha proseguito la revisione.</p>
+        <ol class="steps">
+            <li><strong>Preparazione.</strong> Il lavoro riceve una copia con un ramo nuovo, installa le dipendenze ed esegue i controlli una volta, per sapere quali falliscono già.</li>
+            <li><strong>Lavoro.</strong> L’agente riceve l’obiettivo e le istruzioni del progetto. Quando la sua sessione finisce, BananaVibe salva tutto in un commit.</li>
+            <li><strong>Controlli.</strong> BananaVibe esegue comandi come i tuoi test. Vengono letti all’avvio del lavoro, quindi l’agente non può cambiarli.</li>
+            <li><strong>Revisione.</strong> Un altro agente, di tipo diverso se ne hai uno, riceve l’obiettivo, le modifiche e i risultati dei controlli.</li>
+            <li><strong>Pronto.</strong> Il ramo aspetta te. Se i controlli o la revisione hanno trovato qualcosa, prima il lavoro riprende.</li>
+        </ol>
     </div>
 </section>
 
@@ -167,24 +157,23 @@
             <div>
                 <h3>Installalo</h3>
 <pre class="code" tabindex="0"><code>pipx install git+https://github.com/BananaSuite/BananaVibe
+banana doctor --live
 
-<span class="comment"># oppure da una copia del repository, senza installare nulla</span>
+<span class="comment"># oppure usa una copia del repository, senza installarlo</span>
 git clone https://github.com/BananaSuite/BananaVibe
 cd BananaVibe
 ./scripts/install.sh</code></pre>
-                <p class="note">Lo script mette in <code>~/.local/bin</code> un comando <code>bananavibe</code> che esegue direttamente la copia scaricata.</p>
+                <p class="note"><code>banana doctor --live</code> fa una domanda a ogni agente, per vedere se l’accesso è attivo. Lo script mette il comando <code>banana</code> in <code>~/.local/bin</code>.</p>
             </div>
             <div>
-                <h3>Avvia un’esecuzione</h3>
-<pre class="code" tabindex="0"><code><span class="comment"># in un repository, o in una cartella di repository</span>
-bananavibe init --workers claude,codex --reviewer codex \
-  --check "tests=pytest -q" --goal "Make this project production ready"
-bananavibe doctor --live
-bananavibe start
+                <h3>Avvia un lavoro</h3>
+<pre class="code" tabindex="0"><code><span class="comment"># nel tuo progetto</span>
+banana run "Add a discount option to the cart total"
 
-<span class="comment"># più tardi</span>
-bananavibe dashboard</code></pre>
-                <p class="note">Prima di partire, descrivi la missione e che cosa significa «finito» in <code>.bananavibe/GOAL.md</code>. La <a href="https://github.com/BananaSuite/BananaVibe/blob/main/docs/writing-goals.md">guida alla scrittura degli obiettivi</a> (in inglese) e il <a href="https://github.com/BananaSuite/BananaVibe/blob/main/docs/configuration.md">riferimento della configurazione</a> (in inglese) spiegano il resto.</p>
+banana open    <span class="comment"># l’applicazione web</span>
+banana diff    <span class="comment"># che cosa è cambiato</span>
+banana merge   <span class="comment"># lo unisce al tuo ramo</span></code></pre>
+                <p class="note"><code>banana init</code> scrive ciò che ha rilevato in un <code>banana.toml</code> che puoi modificare. La <a href="https://github.com/BananaSuite/BananaVibe/blob/main/docs/writing-goals.md">guida alla scrittura degli obiettivi</a> (in inglese) e le <a href="https://github.com/BananaSuite/BananaVibe/blob/main/docs/configuration.md">impostazioni</a> (in inglese) spiegano il resto. Se hai un’esecuzione della versione 1, <a href="https://github.com/BananaSuite/BananaVibe/blob/main/docs/migrating.md">Coming from 1.x</a> (in inglese) spiega come continuarla.</p>
             </div>
         </div>
     </div>
@@ -198,11 +187,11 @@ bananavibe dashboard</code></pre>
         <div class="faq-list">
             <details>
                 <summary>Dove conviene eseguirlo?</summary>
-                <p>BananaVibe esegue gli agenti con tutte le richieste di permesso disattivate, perché non c’è nessuno ad approvarle. Usalo su un server dedicato, in un container o in una macchina virtuale usa e getta, mai sul tuo account principale, e dagli solo le credenziali che gli servono. La <a href="https://github.com/BananaSuite/BananaVibe/blob/main/docs/server.md">guida per i server</a> (in inglese) descrive una configurazione più sicura.</p>
+                <p>Per impostazione predefinita gli agenti mantengono le proprie protezioni: Claude Code usa la modalità automatica, in cui un classificatore blocca le azioni rischiose, e Codex la sua sandbox. OpenCode non ha una modalità simile. Queste protezioni non fermano tutto, quindi avvia lavori solo in progetti di cui eseguiresti il codice tu stesso. Per obiettivi scritti da sconosciuti, o con l’accesso completo attivato, usa una macchina o un container senza nulla di prezioso. La <a href="https://github.com/BananaSuite/BananaVibe/blob/main/docs/server.md">guida per i server</a> (in inglese) spiega come fare.</p>
             </details>
             <details>
                 <summary>Gli agenti possono fare push o deploy?</summary>
-                <p>Agli agenti viene detto di non fare push né deploy, a meno che tu non lo consenta nella configurazione. Le protezioni di BananaVibe servono contro gli errori, non contro un agente volutamente ostile: l’isolamento viene dalla macchina che gli dai.</p>
+                <p>Agli agenti viene detto di non farlo, ma uno che può leggere le tue credenziali potrebbe comunque usarle. BananaVibe unisce o pubblica solo quando lo chiedi tu. Ti protegge dagli errori, ma non può contenere un agente che vuole fare danni.</p>
             </details>
             <details>
                 <summary>BananaVibe è un agente?</summary>
@@ -222,7 +211,7 @@ bananavibe dashboard</code></pre>
             <h2 id="story-title">Il legame con BananaWiki</h2>
         </header>
         <div class="story">
-            <p>BananaVibe è nato nell’agosto 2026 come BananaAgent, per portare avanti il lavoro su BananaWiki e BananaChat. È diventato uno strumento a riga di comando con la versione 1.0, nell’ottobre 2026.</p>
+            <p>BananaVibe è nato nell’agosto 2026 come BananaAgent, per portare avanti il lavoro su BananaWiki e BananaChat. È diventato uno strumento a riga di comando con la versione 1.0, nell’ottobre 2026. La versione 2, una riscrittura di dicembre 2026, esegue quanti lavori vuoi e ha aggiunto l’applicazione web.</p>
             <p>È un programma separato che funziona con qualsiasi repository. Luca Zani lo ha creato e lo mantiene insieme ai collaboratori. La pagina <a href="../about/index.it.html">Chi siamo</a> racconta la storia completa.</p>
         </div>
     </div>
