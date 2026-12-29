@@ -9,17 +9,17 @@
     "repo": "BananaSuite/BananaWiki",
     "module": true,
     "build": "python3 -m venv .venv && .venv/bin/python -m pip install -q -e .",
-    "commit": "5211a753379dd965ddd05d30487a25819f4e49b6"
+    "commit": "8cc6fd7cf7a288ef7554b52912e11892fffc850a"
   },
   "bananachat": {
     "repo": "BananaSuite/BananaChat",
     "module": true,
     "build": "python3 -m venv .venv && .venv/bin/python -m pip install -q --only-binary=:all: -r requirements.txt",
-    "commit": "2314d906a828c2318e765f8ec015edeb0bb1cd45"
+    "commit": "4c87df4d4ab9d56d8a54a0dbe9d62c7a9ae7ce71"
   },
   "bananavibe": {
     "repo": "BananaSuite/BananaVibe",
     "module": true,
-    "commit": "f1e2bb2d7356fe05628329fa144b8be17d0886e9"
+    "commit": "b0dbc6dbaba7c21da60829ed8085501e40e4fa01"
   }
 }
