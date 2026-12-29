@@ -833,8 +833,8 @@ def code():
             email,
             instances,
             maintenance,
-            oauth,
             settings,
+            sso,
         )
         from bananawiki.hosting import app as portal
         from bananawiki.hosting.config import ConfigError, load_config
@@ -849,7 +849,7 @@ def code():
         sys.path.remove(str(WIKI_SRC))
     return {
         "accounts": accounts, "attention": attention, "auth": auth, "email": email, "instances": instances,
-        "maintenance": maintenance, "oauth": oauth, "settings": settings, "devices": devices,
+        "maintenance": maintenance, "sso": sso, "settings": settings, "devices": devices,
         "preferences": preferences, "portal": portal, "session_cookie": portal.SESSION_COOKIE,
         "load_config": load_config, "config_error": ConfigError,
         "routes": {"account": account_routes, "auth": auth_routes, "public": public_routes},
@@ -893,7 +893,7 @@ def test_the_code_still_behaves_as_the_legal_pages_say(code, defaults):
     assert "24 * 3600" in _source(maintenance._prune_uploads)
     assert code["email"].LOG_RETENTION_DAYS == 2
     assert code["attention"].NOTICE_RETENTION_DAYS == 90
-    assert (code["oauth"].CODE_SECONDS, code["oauth"].TOKEN_SECONDS) == (300, 3600)
+    assert (code["sso"].CODE_SECONDS, code["sso"].TOKEN_SECONDS) == (300, 3600)
     assert code["auth"].SESSION_DAYS == 7
     # Device cookies: the portal's (hosting/auth.py) and each wiki's (wiki/features/auth/devices.py).
     assert code["auth"].DEVICE_COOKIE_DAYS == code["devices"].COOKIE_DAYS == 365
@@ -931,7 +931,7 @@ PRIVACY_WORDS = {
 
 def test_privacy_policy_states_the_code_s_retention_and_cookies(pages, code):
     session_days, grace = code["auth"].SESSION_DAYS, code["settings"].DEFAULT_GRACE_PERIOD_DAYS
-    minutes, hours = code["oauth"].CODE_SECONDS // 60, code["oauth"].TOKEN_SECONDS // 3600
+    minutes, hours = code["sso"].CODE_SECONDS // 60, code["sso"].TOKEN_SECONDS // 3600
     phrases = {
         "en": [
             f"A session lasts at most {session_days} days; its record is deleted 30 days after it expires",
@@ -1071,7 +1071,7 @@ def test_the_terms_gate_works_as_the_terms_say(pages, code):
     still_open = [routes["public"].terms, routes["public"].privacy, routes["account"].accept_terms,
                   routes["account"].export_account, routes["account"].delete_account, routes["auth"].logout]
     assert [view.__name__ for view in still_open if not auth.is_exempt(view, "terms")] == []
-    assert "accounts.terms_outdated(account)" in _source(code["oauth"].account_may_sign_in)
+    assert "accounts.terms_outdated(account)" in _source(code["sso"].account_may_sign_in)
     api = (WIKI_SRC / "bananawiki" / "hosting" / "routes" / "api.py").read_text(encoding="utf-8")
     assert "if accounts.terms_outdated(account):" in api
     for rel, phrases in (
