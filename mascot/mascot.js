@@ -7,7 +7,7 @@
 // key sequences now belong to the BananaSuite easter eggs (banana-eggs.js), which an administrator designs; this
 // site has no settings, so it keeps the one Konami shower here.
 //
-// Ported from BananaWiki mascot a4d2870e4ed4 (bananawiki/core/mascot.py and bananawiki/core/static/mascot/
+// Ported from BananaWiki mascot f567f60978f6 (bananawiki/core/mascot.py and bananawiki/core/static/mascot/
 // in that tree). When those change, BananaWiki's scripts/make_icons.py fails until the change is ported here
 // and recorded with its --ported option.
 (() => {

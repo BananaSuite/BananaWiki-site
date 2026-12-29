@@ -570,16 +570,16 @@ def test_the_policy_allows_only_the_site_s_own_script():
 
 
 def test_the_mascot_keeps_still_when_asked():
-    """Less motion asked by the system: no bob, blink, hop or shower; the Konami code only leans the banana.
+    """Less motion asked by the system: no hop, drop or shower; the Konami code only leans the banana.
     The reduced-motion block comes last, as it overrides the rules before it."""
     css = (ROOT / "mascot" / "mascot.css").read_text(encoding="utf-8")
     block = css[css.rindex("@media"):]
     assert block.startswith("@media (prefers-reduced-motion: reduce) {") and block.rstrip().endswith("}\n}")
-    assert ".mascot-shower { display: none; }" in block and ".mascot__body," in block
+    assert ".mascot-shower { display: none; }" in block and ".mascot--hop .mascot__body," in block
     script = (ROOT / "mascot" / "mascot.js").read_text(encoding="utf-8")
     assert 'matchMedia?.("(prefers-reduced-motion: reduce)")' in script and 'replay("mascot--lean"' in script
     assert "button.disabled = false;" in script
-    assert _css_rules(".mascot:disabled .mascot__body", "mascot/mascot.css") == [" animation: none; "]
+    assert _css_rules(".mascot__body", "mascot/mascot.css") == [" display: inline-block; "]  # still until clicked
 
 
 ICONS = {"img/banana_yellow.png": ("banana_yellow.png", (32, 32)),
