@@ -1,195 +1,122 @@
-"""BananaVibe's screenshot: the dashboard of a real run, rendered from its terminal output.
+"""BananaVibe's screenshot: the web app with a finished job, from a throwaway service.
 
-SRC is a checkout (nothing to build). In a temporary directory, the real supervisor runs a small sample
-project with two scripted stand-in agents, "worker" and "reviewer" (no model, no login, no network), for
-two sessions and a checkpoint review. While the third session is under way, `bananavibe dashboard` runs in
-a pseudo-terminal; its output goes through a terminal emulator (pyte) and the screen is drawn as HTML.
-The run is then stopped, with autostart off, and the directory removed.
+SRC is a checkout (nothing to build). In a temporary directory, the real service runs five jobs on a small
+sample shop. The scripted agent of BananaVibe's own tests plays both agents, so there is no model, no login
+and no network; the commits, the checks and the merge are real. The service is stopped before the directory
+is removed.
 """
 
 from __future__ import annotations
 
-import fcntl
-import html
 import json
 import os
-import pty
-import select
 import shutil
-import signal
-import struct
 import subprocess
 import sys
 import tempfile
-import termios
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
-COLS, ROWS = 110, 32
-NAME = "recipe-scaler"
-GOAL = """# Mission
+PORT = 3923
+URL = f"http://127.0.0.1:{PORT}"
+CART = '''"""The cart of the shop."""
 
-Make `scaler.py` scale a recipe to any number of servings.
 
-## Definition of done
+def total(prices):
+    return sum(prices)
+'''
+DISCOUNT = '''"""The cart of the shop."""
 
-- Quantities such as `1 1/2` are read and written as fractions.
-- `scale()` scales every ingredient and rejects a number of servings below one.
-- `python3 scaler.py SERVINGS FILE` prints the scaled recipe.
-- The tests cover all of it and pass.
-"""
-FILES = {
-    "README.md": "# Recipe scaler\n\nScales the ingredients of a recipe to a number of servings.\n",
-    "scaler.py": '"""Scale a recipe to a number of servings."""\n',
-    "tests/__init__.py": "",
-    "pancakes.txt": "serves 4\n1 1/2 cups flour\n2 eggs\n3/4 cup milk\n",
+
+def total(prices, discount=0):
+    """The sum of the prices, less a discount between 0 and 1."""
+    if not 0 <= discount <= 1:
+        raise ValueError("the discount must be between 0 and 1")
+    return round(sum(prices) * (1 - discount), 2)
+'''
+TESTS = '''import unittest
+
+from cart import total
+
+
+class Cart(unittest.TestCase):
+    def test_total(self):
+        self.assertEqual(total([10, 5]), 15)
+'''
+MORE_TESTS = TESTS + '''
+    def test_discount(self):
+        self.assertEqual(total([10], 0.5), 5)
+
+    def test_discount_out_of_range(self):
+        with self.assertRaises(ValueError):
+            total([10], 1.5)
+'''
+PROJECT = {
+    "README.md": "# Shop\n",
+    ".gitignore": "__pycache__/\n",
+    "cart.py": CART,
+    "test_cart.py": TESTS,
+    "banana.toml": f'[[checks]]\nname = "tests"\nrun = "{sys.executable} -m unittest -q"\n',
 }
-CONFIG = """[run]
-name = "{name}"
-workers = ["worker"]
-reviewer = "reviewer"
-checkpoint_every = 2
-autostart = false
+# What the scripted agent does, by the goal of the job, in the order the jobs are started.
+MERGED = "Fix the flaky cart test"
+READY = "Add a discount option to the cart total"  # the job in the picture
+FINDING = "the discount has no tests"
+LIMITED = "Speed up the product search"  # last: a usage limit holds up every job of that agent
+APPROVED = {"verdict": "approve", "findings": ""}
+SCRIPTS = {
+    MERGED: [
+        {"write": {"test_cart.py": TESTS + "\n"}, "status": "done", "summary": "The test no longer depends on order."},
+        APPROVED,
+    ],
+    READY: [
+        {
+            "say": "`total()` is only called in one place, so an optional argument is enough.",
+            "write": {"cart.py": DISCOUNT},
+            "run": "python3 -m unittest -q",
+            "status": "done",
+            "summary": "`total()` takes an optional `discount` between 0 and 1.",
+        },
+        {
+            "verdict": "changes",
+            "findings": f"1. `cart.py:4`: {FINDING}. `total([10], 0.5)` and the `ValueError` for "
+                        "values outside 0 to 1 could break without anyone noticing.",
+        },
+        {
+            "write": {"test_cart.py": MORE_TESTS},
+            "run": "python3 -m unittest -q",
+            "status": "done",
+            "summary": "- `total()` takes an optional `discount` between 0 and 1 and rounds to cents\n"
+                       "- A discount outside that range raises a `ValueError`\n"
+                       "- Tests for both. Existing calls behave as before",
+        },
+        APPROVED,
+    ],
+    "Move carts from SQLite to PostgreSQL": [
+        {"memory": {"QUESTION.md": "Should carts that are older than a year be moved too?\n\nDEFAULT: yes\n"}},
+    ],
+    "Import products from CSV": [{"say": "Reading the format of the export first.", "sleep": 600}],
+    LIMITED: [{"limit": 7200}],
+}
+SETTLED = ("ready", "needs_you", "waiting")
+CONFIG = """port = {port}
+max_parallel = 5
+min_free_disk_mb = 0
 
-[[checks]]
-name = "tests"
-run = "{python} -m unittest -q"
+[defaults]
+agents = ["claude"]
+reviewer = "codex"
 
-[[checks]]
-name = "syntax"
-run = "{python} -m compileall -q ."
+[agents.claude]
+type = "claude"
+command = {command}
 
-[agents.worker]
-type = "custom"
-command = ["{python}", "{agent}", "worker", "{{prompt_file}}"]
-
-[agents.reviewer]
-type = "custom"
-command = ["{python}", "{agent}", "reviewer", "{{prompt_file}}"]
+[agents.codex]
+type = "claude"
+command = {command}
 """
-TEST = ("import unittest\nfrom fractions import Fraction\n\nimport scaler\n\n\n"
-        "class Test(unittest.TestCase):\n    def test(self):\n        {}\n")
-# What the worker does, one plan item at a time: code added to scaler.py (or one line of it replaced) and a test.
-STEPS = [
-    {"item": "Read quantities such as `1 1/2` as fractions", "name": "parse",
-     "code": "from fractions import Fraction\n\n\ndef parse_quantity(text):\n"
-             "    return sum(Fraction(part) for part in text.split())\n",
-     "test": 'self.assertEqual(scaler.parse_quantity("1 1/2"), Fraction(3, 2))'},
-    {"item": "Write quantities back as mixed fractions", "name": "format",
-     "code": "\n\ndef format_quantity(value):\n    whole, rest = divmod(Fraction(value), 1)\n"
-             '    return " ".join(str(part) for part in (whole, rest) if part) or "0"\n',
-     "test": 'self.assertEqual(scaler.format_quantity(Fraction(9, 4)), "2 1/4")'},
-    {"item": "Read a recipe: its servings and its ingredient lines", "name": "read",
-     "code": "\n\ndef read_recipe(lines):\n    items = []\n    for line in lines[1:]:\n        words = line.split()\n"
-             "        n = 2 if words[1][0].isdigit() else 1\n"
-             '        items.append((parse_quantity(" ".join(words[:n])), " ".join(words[n:])))\n'
-             "    return int(lines[0].split()[1]), items\n",
-     "test": 'self.assertEqual(scaler.read_recipe(["serves 4", "1 1/2 cups flour"]), '
-             '(4, [(Fraction(3, 2), "cups flour")]))'},
-    {"item": "Scale every ingredient to the servings asked for", "name": "scale",
-     "code": "\n\ndef scale(items, servings, to):\n"
-             "    return [(quantity * to / servings, name) for quantity, name in items]\n",
-     "test": 'self.assertEqual(scaler.scale([(Fraction(3, 2), "cups flour")], 4, 6), '
-             '[(Fraction(9, 4), "cups flour")])'},
-    {"item": "Command line: `python3 scaler.py SERVINGS FILE` prints the scaled recipe", "name": "cli",
-     "code": "\n\nif __name__ == \"__main__\":\n    import sys\n\n"
-             "    servings, items = read_recipe(open(sys.argv[2]).read().splitlines())\n"
-             "    for quantity, name in scale(items, servings, int(sys.argv[1])):\n"
-             "        print(format_quantity(quantity), name)\n",
-     "test": 'self.assertIn("scale(items, servings", open(scaler.__file__).read())'},
-    {"item": "Describe the command in the README", "name": "readme",
-     "readme": "\n```sh\npython3 scaler.py 6 pancakes.txt\n```\n"},
-]
-# What the reviewer finds at the checkpoint (by calling scale() with no servings), and how the worker fixes it.
-FINDING = {"item": "Reject a number of servings below one (review finding)", "name": "servings",
-           "replace": ["    return [(quantity * to",
-                       "    if to < 1:\n        raise ValueError(\"servings must be at least 1\")\n"
-                       "    return [(quantity * to"],
-           "test": "self.assertRaises(ValueError, scaler.scale, [], 4, 0)"}
-HOLD_SESSION = 3  # the worker session that waits, part done, while the dashboard is captured
-# The stand-in agents: one script that follows BananaVibe's prompt protocol with the steps above. It makes the
-# changes for real, runs the tests, ticks the plan and writes the handoff; as reviewer it tries the code.
-AGENT = r'''
-import json, re, shlex, subprocess, sys, time
-from pathlib import Path
-
-role, prompt = sys.argv[1], Path(sys.argv[2]).read_text()
-here, run = Path(__file__).parent, Path(".bananavibe")
-data = json.loads((here / "steps.json").read_text())
-finding = data["finding"]
-
-
-def say(text):
-    print(text, flush=True)
-
-
-def python(*args):
-    say("$ python3 " + shlex.join(args))
-    done = subprocess.run([sys.executable, *args], capture_output=True, text=True)
-    lines = [line for line in (done.stdout + done.stderr).splitlines() if line.strip("-")]
-    say("  " + " ".join(lines[-2:] if args[0] == "-m" else lines[-1:]))
-    return done.returncode == 0
-
-
-say(f"sample agent `{role}`: a scripted stand-in for a coding agent, no model involved")
-if role == "reviewer":
-    python("-m", "unittest", "-q")
-    accepted = python("-c", "import scaler; print(scaler.scale([], 4, 0))")
-    notes = [f"`scaler.py`: `scale()` accepts 0 servings. {finding['item'][:-17]}, and test it."] * accepted
-    notes.append("The command line and the README are still open in the plan.")
-    review = "VERDICT: CHANGES_REQUESTED\n\n" + "".join(f"{n}. {note}\n" for n, note in enumerate(notes, 1))
-    (run / "REVIEW.md").write_text(review)
-    say("wrote .bananavibe/REVIEW.md: changes requested, " + str(len(notes)) + " findings")
-    sys.exit(0)
-'''
-AGENT += r'''
-plan, steps = run / "PLAN.md", data["steps"]
-text = plan.read_text()
-if not re.search(r"(?m)^- \[", text):
-    text += "\n" + "".join(f"- [ ] {step['item']}\n" for step in steps)
-    say(f"audited the workspace and wrote the plan: {len(steps)} items")
-if "Checkpoint review" in prompt and finding["item"] not in text:
-    text = text.replace("- [ ] ", f"- [ ] {finding['item']}\n- [ ] ", 1)
-    say("added the reviewer's finding to the plan")
-plan.write_text(text)
-notes = run / "NOTES.md"
-if "unittest" not in notes.read_text():
-    notes.write_text(notes.read_text() + "\nRun the tests with `python3 -m unittest -q`.\n")
-session = int(re.search(r"session (\d+) of", prompt).group(1))
-done = []
-count = 3 if "Checkpoint review" in prompt else 2  # a review finding comes on top of the usual two items
-for number, step in enumerate([s for s in [finding, *steps] if f"- [ ] {s['item']}" in text][:count]):
-    say(f"next: {step['item']}")
-    source = Path("scaler.py")
-    if "code" in step:
-        source.write_text(source.read_text() + step["code"])
-    if "replace" in step:
-        source.write_text(source.read_text().replace(*step["replace"]))
-    if "readme" in step:
-        Path("README.md").write_text(Path("README.md").read_text() + step["readme"])
-    if "test" in step:
-        Path(f"tests/test_{step['name']}.py").write_text(data["test"].format(step["test"]))
-    say("edited " + ("README.md" if "readme" in step else f"scaler.py, tests/test_{step['name']}.py"))
-    if session == data["hold"] and number == 2 and (here / "hold").exists():
-        (here / "holding").touch()  # the dashboard is captured now, with this session part done
-        for _ in range(600):
-            if not (here / "hold").exists():
-                break
-            time.sleep(.2)
-    if not python("-m", "unittest", "-q"):
-        break
-    text = text.replace(f"- [ ] {step['item']}", f"- [x] {step['item']}")
-    plan.write_text(text)
-    done.append(step["item"])
-    say(f"ticked in the plan: {step['item']}")
-left = re.findall(r"- \[ \] (.+)", text)
-(run / "HANDOFF.md").write_text("Done and tested this session:\n" + "".join(f"- {item}\n" for item in done)
-                                + "\nNext: " + (left[0] if left else "nothing, every item is done.") + "\n")
-say("wrote .bananavibe/HANDOFF.md")
-if not left:
-    (run / "DONE.md").write_text("Every plan item is done. `python3 -m unittest -q` passes.\n")
-    say("wrote .bananavibe/DONE.md")
-'''
 
 
 def _python() -> str:
@@ -203,142 +130,82 @@ def _python() -> str:
     raise RuntimeError("BananaVibe needs Python 3.11 or later")
 
 
-def _wait(what: str, ready, seconds: float = 90) -> None:
+def _api(token: str, method: str, path: str, body: dict | None = None) -> dict:
+    request = urllib.request.Request(f"{URL}/api{path}", method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{method} {path}: {error.code} {error.read().decode(errors='replace')}") from None
+
+
+def _wait(what: str, ready, seconds: float = 60):
     deadline = time.monotonic() + seconds
-    while not ready():
+    while True:
+        try:
+            if found := ready():
+                return found
+        except (urllib.error.URLError, ConnectionError):
+            pass
         if time.monotonic() > deadline:
             raise RuntimeError(f"BananaVibe: {what} did not happen in {seconds:.0f} s")
         time.sleep(.2)
 
 
-def _dashboard(command: list[str], env: dict, cwd: Path) -> bytes:
-    """Everything `bananavibe dashboard` writes to a COLS x ROWS terminal in a few seconds, until `q` quits it."""
-    master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
-    process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, env=env, cwd=cwd,
-                               start_new_session=True)
-    os.close(slave)
-    output, deadline, asked = b"", time.monotonic() + 30, False
-    try:
-        while process.poll() is None and time.monotonic() < deadline:
-            if select.select([master], [], [], .2)[0]:
-                try:
-                    output += os.read(master, 65536)
-                except OSError:  # Linux: the terminal closed
-                    break
-            # Two full frames, a second apart, then quit
-            if not asked and output.count(b"\x1b[H") >= 3:
-                os.write(master, b"q")
-                asked = True
-    finally:
-        if process.poll() is None:
-            process.kill()
-        process.wait()
-        os.close(master)
-    return output
+def _start(token: str, project: Path, goal: str) -> str:
+    """Start a job and wait until it is where the picture shows it; returns its id."""
+    time.sleep(1.1)  # the jobs are sorted by the second they were created in
+    agent = {"agents": ["codex"]} if goal == LIMITED else {}
+    job = _api(token, "POST", "/jobs", {"goal": goal, "project": str(project), **agent})["id"]
 
+    def settled() -> bool:
+        now = _api(token, "GET", f"/jobs/{job}")
+        if now["status"] in SETTLED:
+            return True
+        # The job that is still at work stays that way: its session only has to have begun
+        return "sleep" in SCRIPTS[goal][0] and bool(now["session"])
 
-FOREGROUND, BACKGROUND = "#d6d6d6", "#141414"
-COLOURS = {"black": "#141414", "red": "#f1707b", "green": "#7fd88f", "brown": "#e5c07b", "blue": "#6cb6ff",
-           "magenta": "#d7a1f9", "cyan": "#6fd3d8", "white": FOREGROUND, "brightblack": "#8b8b8b"}
-PAGE = """<!doctype html><meta charset="utf-8"><style>
-html, body {{ margin: 0; height: 100%; overflow: hidden; background: {background}; }}
-pre {{ margin: 0; width: {cols}ch; color: {foreground}; transform-origin: 0 0; white-space: pre;
-      font: {size:.2f}px/{line}px ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }}
-pre div {{ height: {line}px; overflow: hidden; }}
-i {{ display: inline-block; font-style: normal; text-align: center; vertical-align: top; }}
-</style><pre>{rows}</pre>"""
-
-
-def _colour(name: str, default: str) -> str:
-    if name == "default":
-        return default
-    return COLOURS.get(name) or COLOURS.get(name.replace("bright", ""), "") or f"#{name}"
-
-
-def _html(output: bytes) -> str:
-    """The terminal's screen after OUTPUT, as a page: one row per line, colours, bold and reverse kept."""
-    import pyte
-
-    screen = pyte.Screen(COLS, ROWS)
-    # Up to where it leaves the full-screen view; pyte has no dim text, so that becomes grey
-    pyte.ByteStream(screen).feed(output.split(b"\x1b[?1049l")[0].replace(b"\x1b[2m", b"\x1b[90m"))
-    rows = []
-    for y in range(ROWS):
-        row, last = "", None
-        for x in range(COLS):
-            cell = screen.buffer[y][x]
-            if not cell.data:  # the second half of a wide character
-                continue
-            fg, bg = _colour(cell.fg, FOREGROUND), _colour(cell.bg, BACKGROUND)
-            if cell.reverse:
-                fg, bg = bg, fg
-            style = f"color:{fg};background:{bg}" + (";font-weight:bold" if cell.bold else "")
-            if style != last:
-                row += ("</span>" if last else "") + f'<span style="{style}">'
-                last = style
-            text = html.escape(cell.data)
-            # Anything but ASCII gets a box as wide as its cells, whatever font ends up drawing it
-            wide = x + 1 < COLS and not screen.buffer[y][x + 1].data
-            row += text if cell.data.isascii() else f'<i style="width:{2 if wide else 1}ch">{text}</i>'
-        rows.append(f"<div>{row}</span></div>")
-    return PAGE.format(rows="".join(rows), cols=COLS, line=800 // ROWS, size=1280 / COLS / .6, foreground=FOREGROUND,
-                       background=BACKGROUND)
-
-
-def _stop(run: Path) -> None:
-    """Kill whatever supervisor or guardian of this run is still alive (after `stop`, none should be)."""
-    for file in ("guardian.json", "heartbeat.json", "state.json"):
-        try:
-            pid = json.loads((run / file).read_text(encoding="utf-8")).get("pid")
-            os.kill(int(pid), signal.SIGKILL)
-        except (OSError, ValueError, TypeError):
-            pass
+    _wait(f"“{goal}”", settled)
+    return job
 
 
 def capture(src: Path, page, shoot) -> None:
-    python = _python()
-    # In /tmp where there is one, for a short path in the picture
-    with tempfile.TemporaryDirectory(prefix="bananavibe-", dir="/tmp" if Path("/tmp").is_dir() else None) as tmp:
-        work, agent = Path(tmp) / NAME, Path(tmp) / "agent.py"
-        # The dashboard names the machine it runs on: give the run a sample name, so that the picture
-        # never shows the name of whoever's computer or CI runner took it
-        site = Path(tmp) / "site"
-        site.mkdir()
-        (site / "sitecustomize.py").write_text('import socket\n\nsocket.gethostname = lambda: "devbox"\n',
-                                               encoding="utf-8")
-        env = {**os.environ, "PYTHONPATH": f"{site}{os.pathsep}{src}", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1",
-               "TERM": "xterm-256color", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
-               # Nothing outside the temporary directory: no state in the home directory, no systemd or cron
-               "BANANAVIBE_STATE_DIR": f"{tmp}/state", "BANANAVIBE_AUTOSTART_KIND": "none",
+    python, agent = _python(), src / "tests" / "fake_agent.py"
+    with tempfile.TemporaryDirectory(prefix="bananavibe-") as tmp:
+        home, project = Path(tmp) / "home", Path(tmp) / "shop"
+        home.mkdir()
+        project.mkdir()
+        for name, content in PROJECT.items():
+            (project / name).write_text(content, encoding="utf-8")
+        (home / "config.toml").write_text(
+            CONFIG.format(port=PORT, command=json.dumps([python, str(agent)])), encoding="utf-8")
+        # The agent finds its script by the text of the prompt. A continued conversation is not told the goal
+        # again, only the findings. Nothing is spent, so no cost is shown.
+        scripts = {goal: [{"cost": 0, **step} for step in steps] for goal, steps in SCRIPTS.items()}
+        scripts[FINDING] = scripts[READY]
+        (Path(tmp) / "script.json").write_text(json.dumps(scripts), encoding="utf-8")
+        env = {**os.environ, "BANANAVIBE_HOME": str(home), "FAKE_DIR": tmp, "PYTHONPATH": str(src),
+               "PYTHONDONTWRITEBYTECODE": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                "GIT_AUTHOR_NAME": "Sample", "GIT_AUTHOR_EMAIL": "sample@example.org",
                "GIT_COMMITTER_NAME": "Sample", "GIT_COMMITTER_EMAIL": "sample@example.org"}
-        env.pop("NO_COLOR", None)
-        run = lambda *args: subprocess.run(args, check=True, capture_output=True, text=True, cwd=work, env=env)
-        vibe = [python, "-m", "bananavibe"]
-        for path, content in {**FILES, ".gitignore": "__pycache__/\n"}.items():
-            (work / path).parent.mkdir(parents=True, exist_ok=True)
-            (work / path).write_text(content, encoding="utf-8")
-        agent.write_text(AGENT, encoding="utf-8")
-        (Path(tmp) / "steps.json").write_text(json.dumps(
-            {"steps": STEPS, "finding": FINDING, "test": TEST, "hold": HOLD_SESSION}), encoding="utf-8")
-        (Path(tmp) / "hold").touch()
-        run("git", "init", "-q", "-b", "main")
-        run("git", "add", "-A")
-        run("git", "commit", "-q", "-m", "Start the recipe scaler")
-        run(*vibe, "init", "--name", NAME, "--goal", GOAL)
-        (work / ".bananavibe" / "config.toml").write_text(
-            CONFIG.format(name=NAME, python=python, agent=agent), encoding="utf-8")
+        for command in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "Start the shop"]):
+            subprocess.run(["git", *command], check=True, capture_output=True, cwd=project, env=env)
+        service = subprocess.Popen([python, "-P", "-m", "bananavibe", "serve"], env=env, cwd=tmp,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            run(*vibe, "start", "--no-autostart")
-            _wait(f"session {HOLD_SESSION}", (Path(tmp) / "holding").exists)
-            output = _dashboard([*vibe, "dashboard"], env, work)
+            _wait("the start", lambda: _api("", "GET", "/health")["ok"])
+            token = (home / "token").read_text(encoding="utf-8").strip()
+            jobs = {goal: _start(token, project, goal) for goal in SCRIPTS}
+            _api(token, "POST", f"/jobs/{jobs[MERGED]}/merge", {})
+            page.goto(f"{URL}/#/jobs/{jobs[READY]}?token={token}")
+            page.get_by_role("button", name="Merge into main").wait_for()
+            page.get_by_text("asked for changes").first.wait_for()
+            shoot("bananavibe.png")
         finally:
-            subprocess.run([*vibe, "stop", "--now", "--wait", "--wait-timeout", "60"], capture_output=True,
-                           cwd=work, env=env)
-            _stop(work / ".bananavibe")
-    page.set_content(_html(output))
-    # Stretch the text to the viewport's width exactly, whichever of the fonts was found
-    page.evaluate("""() => { const pre = document.querySelector("pre");
-        pre.style.transform = `scaleX(${innerWidth / pre.getBoundingClientRect().width})`; }""")
-    shoot("bananavibe.png")
+            service.terminate()
+            try:
+                service.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                service.kill()

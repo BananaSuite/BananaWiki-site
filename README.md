@@ -111,10 +111,9 @@ API page, the providers and a subscription pool (`bananachat`,
 `bananachat-models`, `bananachat-customize`, `bananachat-cloud-session`,
 `bananachat-api`, `bananachat-providers`, `bananachat-claude-pool`), and for
 BananaGit a repository, its issues and a pull request (`bananagit`,
-`bananagit-issues`, `bananagit-pull-request`), and for BananaVibe its
-dashboard, drawn from the terminal's output during a run with scripted
-stand-in agents (`bananavibe`). Each
-image's `alt` text describes what the capture shows; update it with the image.
+`bananagit-issues`, `bananagit-pull-request`), and for BananaVibe its web app
+with a finished job (`bananavibe`). Each image's `alt` text describes what the
+capture shows; update it with the image.
 
 After replacing an image:
 
@@ -165,7 +164,8 @@ replaces images that pages already show.
 
 Nothing real stands behind the sample data. BananaChat's answers come from
 the imitation model server and sandbox runner of its own tests, and its
-subscription pool from a stand-in for the Claude Code command. The hosting
+subscription pool from a stand-in for the Claude Code command. BananaVibe's
+agents are both played by the scripted agent of its tests. The hosting
 dashboard comes from the portal with its in-memory runtime, so no containers
 exist and the storage figures are sample numbers. The modules use the apps'
 own commands, APIs and forms where they can, and a few internals where they
