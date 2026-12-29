@@ -262,6 +262,7 @@ def _hosting(python: str, src: Path, tmp: Path, page, shoot) -> None:
             page.check('input[name="compliance_declared"]')
             page.click('main form button[type="submit"]')
             page.wait_for_load_state("load")
+            page.wait_for_timeout(1100)  # the list is sorted by the second a wiki was made in
         page.goto(f"{PORTAL_URL}/dashboard")
         shoot("hosting-dashboard.png")
     finally:

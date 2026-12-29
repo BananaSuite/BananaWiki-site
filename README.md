@@ -97,8 +97,8 @@ theme, as the published image always was. The hero screenshots (`wiki-home.png`,
 that shape, and a test checks it. The gallery and the hosting section show a
 16:10 preview cut from the top of each image and link to the whole file, so
 long pages (API keys, providers, subscription pools) can be full-page captures
-at the same width. Each app's top bar shows the banana icon, and a test checks
-that every screenshot contains it. A capture with a dialog open (the image
+at the same width. The top bar of BananaWiki and BananaChat shows the banana
+icon, and a test checks that their screenshots contain it. A capture with a dialog open (the image
 options) is taken with the dialog's backdrop made transparent, so the top bar
 keeps its colours.
 
@@ -146,21 +146,37 @@ throwaway instance from the built checkout in `src`, fills it with sample
 data and calls `shoot("file.png")` for each image.
 
 ```sh
-python3 -m pip install playwright pillow pyte && python3 -m playwright install chromium
+python3 -m pip install playwright pillow pyoxipng && python3 -m playwright install chromium
 python3 screenshots/capture.py --outdated                # apps whose repository has moved
 python3 screenshots/capture.py bananagit --src ../BananaGit
+python3 screenshots/capture.py bananagit --src ../BananaGit --out /tmp/shots   # only look at them
 ```
 
-A capture writes the images to img/, compresses them, updates their `?v=`
-versions, widths and heights on every page and records the commit.
+A capture replaces the images in img/ that look different, compressed, updates
+their `?v=` versions, widths and heights on every page and records the commit.
+Two captures of the same app are never identical, because of the times and ids
+they show, so an image stays when less than 0.25 % of its pixels changed. As it
+is always compared with the published one, small changes add up until it is
+replaced. `--every` replaces all of them.
+
 `.github/workflows/screenshots.yml` does this once a day for every app whose
-repository has moved, runs the tests and commits the result to this
-repository; it can also be started by hand, with an option to recapture
-everything. BananaWiki, BananaChat, BananaGit and BananaVibe each have a
-module; an app
-listed without one is only reported in the run's summary. New images,
-captions and `alt` texts are still added to the pages by hand; the workflow
-replaces images that pages already show.
+repository has moved. It can also be started by hand, with an option to
+recapture everything. It has three jobs:
+
+1. `find` lists the apps.
+2. `capture` builds and captures each app on its own, and tries twice. It runs
+   the apps' code, so it can't write to this repository. When it fails, the run
+   keeps a picture of what the browser showed.
+3. `publish` takes over the images app by app, runs the tests after each one
+   and commits. An app whose capture or tests fail keeps its old images and
+   doesn't hold up the others.
+
+When something fails, the run is red and an issue, "Screenshots are out of
+date", says which app and why. It closes itself when everything works again.
+
+An app listed in apps.json without a module is only reported in the run's
+summary. New images, captions and `alt` texts are still added to the pages by
+hand; the workflow replaces images that pages already show.
 
 Nothing real stands behind the sample data. BananaChat's answers come from
 the imitation model server and sandbox runner of its own tests, and its

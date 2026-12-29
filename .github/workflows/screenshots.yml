@@ -1,6 +1,7 @@
-# Once a day: for every app in screenshots/apps.json whose repository has moved since its screenshots
-# were taken, build that commit, capture the screenshots from a throwaway instance, update the pages
-# and commit the result here. Apps without a capture module are only reported in the run's summary.
+# Once a day: for every app in screenshots/apps.json whose repository has moved since its screenshots were
+# taken, build that app, capture its screenshots from a throwaway instance, and publish the ones that look
+# different. The apps don't depend on each other: when one fails, the others are still updated, the old
+# screenshots of that one stay, and an issue says so until it works again.
 name: Screenshots
 
 on:
@@ -9,99 +10,185 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Recapture every app that has a capture module, changed or not
+        description: Recapture every app that has a capture module, and replace images that look the same too
         type: boolean
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: screenshots
   cancel-in-progress: false
 
+env:
+  ISSUE: Screenshots are out of date
+
 jobs:
-  capture:
+  find:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.find.outputs.apps }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The apps' build scripts run in this job; the token is used only by the last step
           persist-credentials: false
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Find apps to recapture
         id: find
         env:
           FORCE: ${{ inputs.force }}
         run: |
-          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
-          import json, os, subprocess, sys
-          found = json.loads(subprocess.run([sys.executable, "screenshots/capture.py", "--outdated"],
-                                            check=True, capture_output=True, text=True).stdout)
-          if os.environ.get("FORCE") == "true":
-              apps = json.load(open("screenshots/apps.json"))
-              found["capture"] = [name for name, app in apps.items() if app["module"]]
-          print("apps=" + " ".join(found["capture"]))
-          print("no_module=" + " ".join(found["no_module"]))
-          EOF
+          found=$(python3 screenshots/capture.py --outdated)
+          apps=$(jq -c .capture <<<"$found")
+          if [ "$FORCE" = true ]; then apps=$(jq -c '[to_entries[] | select(.value.module) | .key]' screenshots/apps.json); fi
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+          echo "To recapture: $(jq -r 'join(", ") | if . == "" then "nothing" else . end' <<<"$apps")" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.no_module[] | "No capture module yet, screenshots left as they are: \(.)"' <<<"$found" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Report apps without a capture module
-        if: steps.find.outputs.no_module != ''
-        run: echo "No capture module yet, screenshots left as they are - ${{ steps.find.outputs.no_module }}" >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/setup-go@v5
-        if: steps.find.outputs.apps != ''
+  # Runs the apps' own build scripts, so it can only read
+  capture:
+    needs: find
+    if: needs.find.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.find.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Read the app's settings
+        id: app
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          jq -r --arg app "$APP" '.[$app] | "repo=\(.repo)", "build=\(.build // "")", "go=\(.build // "" | contains("make"))"' \
+            screenshots/apps.json >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.app.outputs.go == 'true'
         with:
           go-version: stable
           cache: false
-
-      - uses: actions/setup-node@v4
-        if: steps.find.outputs.apps != ''
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.app.outputs.go == 'true'
         with:
           node-version: 24
-
       - name: Install the capture tools
-        if: steps.find.outputs.apps != ''
+        env:
+          GO: ${{ steps.app.outputs.go }}
         run: |
-          npm install --global pnpm
-          python3 -m pip install playwright pillow pyte pytest
+          if [ "$GO" = true ]; then npm install --global pnpm; fi
+          python3 -m pip install playwright pillow pyoxipng
           python3 -m playwright install --with-deps chromium
-
-      - name: Build and capture
-        if: steps.find.outputs.apps != ''
+      - name: Build
         env:
-          APPS: ${{ steps.find.outputs.apps }}
+          REPO: ${{ steps.app.outputs.repo }}
+          BUILD: ${{ steps.app.outputs.build }}
         run: |
-          for app in $APPS; do
-            repo=$(python3 -c "import json,sys; print(json.load(open('screenshots/apps.json'))[sys.argv[1]]['repo'])" "$app")
-            build=$(python3 -c "import json,sys; print(json.load(open('screenshots/apps.json'))[sys.argv[1]].get('build', ''))" "$app")
-            src="$RUNNER_TEMP/$app"
-            git clone --depth 1 "https://github.com/$repo.git" "$src"
-            if [ -n "$build" ]; then (cd "$src" && bash -euo pipefail -c "$build"); fi
-            python3 screenshots/capture.py "$app" --src "$src"
-          done
-
-      - name: Check the site
-        if: steps.find.outputs.apps != ''
-        run: python3 -m pytest -p no:cacheprovider tests
-
-      - name: Commit the new screenshots
-        if: steps.find.outputs.apps != ''
+          git clone --depth 1 "https://github.com/$REPO.git" "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          if [ -n "$BUILD" ]; then bash -euo pipefail -c "$BUILD"; fi
+      - name: Capture
         env:
-          APPS: ${{ steps.find.outputs.apps }}
+          APP: ${{ matrix.app }}
+          CAPTURE_FAILURES: ${{ runner.temp }}/failure
+        run: |
+          shoot() { python3 screenshots/capture.py "$APP" --src "$RUNNER_TEMP/src" --out "$RUNNER_TEMP/shots"; }
+          shoot || { echo "::warning::$APP: the first try failed, trying once more"; rm -rf "$RUNNER_TEMP/shots"; shoot; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shots-${{ matrix.app }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+      - name: Keep what the browser showed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failure-${{ matrix.app }}
+          path: ${{ runner.temp }}/failure
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The only job that can write. It gets the images, and runs nothing of the apps
+  publish:
+    needs: [find, capture]
+    if: ${{ !cancelled() && needs.find.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: shots-*
+          path: ${{ runner.temp }}/artifacts
+      - name: Take over the new images
+        id: publish
+        env:
+          APPS: ${{ needs.find.outputs.apps }}
+          EVERY: ${{ inputs.force }}
+        run: |
+          python3 -m pip install -q pillow pytest
+          mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/artifacts"
+          for folder in "$RUNNER_TEMP"/artifacts/shots-*/; do
+            if [ -d "$folder" ]; then name=$(basename "$folder"); mv "$folder" "$RUNNER_TEMP/shots/${name#shots-}"; fi
+          done
+          mapfile -t apps < <(jq -r '.[]' <<<"$APPS")
+          options=()
+          if [ "$EVERY" = true ]; then options=(--every); fi
+          result=$(python3 screenshots/capture.py --publish "$RUNNER_TEMP/shots" "${options[@]}" --apps "${apps[@]}")
+          {
+            echo "published=$(jq -r '.published | join(" ")' <<<"$result")"
+            echo "failed=$(jq -c .failed <<<"$result")"
+          } >> "$GITHUB_OUTPUT"
+          jq -r '(.published[] | "Updated: \(.)"), (.same[] | "Looks the same: \(.)"),
+                 (.failed | to_entries[] | "Failed: \(.key), \(.value)")' <<<"$result" >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the new screenshots
+        if: steps.publish.outputs.published != ''
+        env:
+          PUBLISHED: ${{ steps.publish.outputs.published }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          git add -A img screenshots/apps.json '*.html'
-          if git diff --cached --quiet; then
-            echo "Nothing changed." >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Recapture screenshots: $PUBLISHED"
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for _ in 1 2 3; do
+            if git push "$remote" "HEAD:${GITHUB_REF_NAME}"; then exit 0; fi
+            git pull --rebase "$remote" "$GITHUB_REF_NAME"  # somebody pushed in the meantime
+          done
+          exit 1
+      - name: Report
+        if: always() && steps.publish.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.publish.outputs.failed }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          number=$(gh issue list --state open --limit 200 --json number,title,author \
+            --jq "[.[] | select(.title == env.ISSUE and .author.is_bot)][0].number // empty")
+          if [ "$FAILED" = '{}' ]; then
+            if [ -n "$number" ]; then gh issue close "$number" --comment "All of them are up to date again: $RUN"; fi
             exit 0
           fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Recapture screenshots: $APPS"
-          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"
-          echo "Recaptured: $APPS" >> "$GITHUB_STEP_SUMMARY"
+          body=$(jq -r --arg run "$RUN" '"The screenshots of these apps could not be updated, so the old ones stay:\n\n"
+            + ([to_entries[] | "- **\(.key)**: \(.value)"] | join("\n"))
+            + "\n\nThe [run](\($run)) has the log, and a picture of what the browser showed when a capture failed. "
+            + "It is tried again every day, and this issue closes itself once it works."' <<<"$FAILED")
+          if [ -n "$number" ]; then gh issue edit "$number" --body "$body"
+          else gh issue create --title "$ISSUE" --body "$body"; fi
+          exit 1
