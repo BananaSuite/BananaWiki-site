@@ -33,6 +33,11 @@ LANGS = ("en", "it", "de")
 FOOTER = {"en": "Maintained by Luca Zani and contributors.", "it": "Mantenuta da Luca Zani e collaboratori.",
           "de": "Gepflegt von Luca Zani und Mitwirkenden."}
 ABOUT = ("about/index.html", "about/index.it.html", "about/index.de.html")
+LEGAL = tuple(f"{name}/index{lang}.html" for name in ("privacy", "terms") for lang in ("", ".it", ".de"))
+LEGAL_FOOTER = {"en": "Maintained by the BananaWiki contributors.", "it": "Mantenuta dai collaboratori di BananaWiki.",
+                "de": "Gepflegt von den Mitwirkenden von BananaWiki."}
+OPERATOR = {"en": "the operator of BananaWiki Hosting", "it": "gestore di BananaWiki Hosting",
+            "de": "Betreiber von BananaWiki Hosting"}
 STARTED = {"en": "Luca Zani started BananaWiki on 20 February 2026",
            "it": "Luca Zani ha avviato BananaWiki il 20 febbraio 2026",
            "de": "Luca Zani startete BananaWiki am 20. Februar 2026"}
@@ -450,7 +455,13 @@ def test_pages_tell_the_same_story(pages):
             about = "about/" if lang == "en" else f"about/index.{lang}.html"
             assert f'href="{about}"' in story, f"{rel}: the story links to the about page"
     for rel, page in pages.items():
-        assert FOOTER[page.lang] in page.content, rel
+        assert (LEGAL_FOOTER if rel in LEGAL else FOOTER)[page.lang] in page.content, rel
+
+
+def test_the_legal_pages_name_the_operator_and_no_person(pages):
+    for rel in LEGAL:
+        assert OPERATOR[pages[rel].lang] in pages[rel].content, rel
+        assert "Zani" not in PAGES[rel].read_text(encoding="utf-8"), rel
 
 
 # The header's mascot: its labels in each language, as BananaWiki's portal and BananaChat word them for their
@@ -1072,7 +1083,7 @@ def test_legal_pages_show_one_version_that_the_portal_can_record(pages, code, tm
     """The six legal pages share a version that HOSTING_TERMS_VERSION and HOSTING_TERMS_REQUIRED_VERSION
     can record; the portal refuses a required version later than the current one."""
     published = _published_terms_version(pages)
-    assert code["accounts"].TERMS_VERSION <= published, "the built-in TERMS_VERSION names terms that are not published"
+    assert _portal_config(code, tmp_path).terms_version == "", "the portal names a version nobody configured"
     configured = _portal_config(code, tmp_path, HOSTING_TERMS_VERSION=published,
                                 HOSTING_TERMS_REQUIRED_VERSION=published)
     assert (configured.terms_version, configured.terms_required_version) == (published, published)

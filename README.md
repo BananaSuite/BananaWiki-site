@@ -81,7 +81,8 @@ Copy conventions:
   "Seitenbaukasten", "Karten" on kanban boards).
 * Credit the project to "Luca Zani and contributors" ("Luca Zani e
   collaboratori", "Luca Zani und Mitwirkende"). Only the about pages tell where
-  the project started.
+  the project started. The terms and privacy pages name no person: they speak
+  of the operator of BananaWiki Hosting.
 * Mark links to documentation that exists only in English, "(in inglese)" and
   "(auf Englisch)".
 * Describe only features that exist in the current release, and say which
