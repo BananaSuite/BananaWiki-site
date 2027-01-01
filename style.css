@@ -160,6 +160,7 @@ code {
 .section-split .section-header { margin-bottom: 0; padding-top: 0; border-top: 0; }
 .section-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
 .optional { color: var(--color-text-faint); font-size: .875em; font-weight: 400; white-space: nowrap; }
+@media (max-width: 40rem) { .optional { white-space: normal; } }
 
 .feature-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem 2.5rem; }
 .feature-group h3 { margin-bottom: .625rem; }
