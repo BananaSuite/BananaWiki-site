@@ -916,7 +916,10 @@ def test_the_code_still_behaves_as_the_legal_pages_say(code, defaults):
     assert '"password_reset_expires_at": sql_in(hours=1)' in _source(code["accounts"].issue_password_reset)
     prune = _source(maintenance._prune)
     assert 'hosting_login_attempts WHERE attempted_at < ?", (sql_in(days=-1),)' in prune
-    assert 'hosting_rate_limit_hits WHERE hit_at < ?", (sql_in(days=-1),)' in prune
+    assert "limits.prune()" in prune and "HostingLimiter(_session()).prune()" in _source(maintenance.limits.prune)
+    limiter = maintenance.limits.HostingLimiter
+    assert limiter.TABLE == "hosting_rate_limit_hits"
+    assert inspect.signature(limiter.prune).parameters["older_than_seconds"].default == 86400
     assert "OR revoked_at < ?\", (sql_in(days=-30), sql_in(days=-30))" in prune
     assert "24 * 3600" in _source(maintenance._prune_uploads)
     assert code["email"].LOG_RETENTION_DAYS == 2
