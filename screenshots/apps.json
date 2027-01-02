@@ -9,7 +9,7 @@
     "repo": "BananaSuite/BananaWiki",
     "module": true,
     "build": "python3 -m venv .venv && .venv/bin/python -m pip install -q -e .",
-    "commit": "8cc6fd7cf7a288ef7554b52912e11892fffc850a"
+    "commit": "64df3e89bd1d554ed7464ba6559d351cd328a81d"
   },
   "bananachat": {
     "repo": "BananaSuite/BananaChat",
